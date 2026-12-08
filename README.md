@@ -31,9 +31,27 @@ API key, or five minutes of a cursor sitting still. Everything here runs locally
 - `python3 -m pip install mlx-whisper deepfilternet pillow numpy soundfile pyobjc-framework-Vision pyobjc-framework-Quartz`
 - Optional: `torchaudio` (only needed if the source audio is not 48 kHz)
 
-Linux is not supported as-is: the OCR and pose passes need a replacement (Tesseract /
-MediaPipe) and `h264_videotoolbox` becomes `libx264`. The EDL, audio and verification
-logic are portable.
+On Linux, the talk-recording pipeline still needs replacements for the OCR and pose passes
+(Tesseract / MediaPipe), and `h264_videotoolbox` becomes `libx264`/`h264_qsv`. The EDL,
+audio and verification logic are portable.
+
+### Linux: one long stream → a series of videos (`scripts/stream/`)
+
+Built on Omarchy (Intel Arc, ffmpeg 8 with QSV). It runs on CPU plus any H.264 encoder.
+
+```bash
+W=~/work/stream && mkdir -p $W && ln -s "/path/to/stream.mp4" $W/source.mp4
+uv run --with faster-whisper --with numpy python3 scripts/stream/transcribe.py $W/source.mp4 $W --chunks 4
+$EDITOR $W/plan-spec.json      # per part: phrase ranges, chapters, correction overlays, mutes
+python3 scripts/stream/phrases.py $W/transcripts/transcript.json $W/plan-spec.json $W/edit-plan.json
+python3 scripts/stream/render_parts.py $W/edit-plan.json $W/source.mp4 $W/deliverables 1 --encoder qsv   # or x264
+```
+
+Ranges are written as *phrases* (first and last words plus an approximate time), so cuts land on
+word edges and never clip a neighbouring word. Each part keeps native resolution and is
+loudness-normalised to −14 LUFS. On-screen correction cards and muted swear words come from the plan.
+Thumbnails, A/B titles, caption QA and YouTube Studio drafts are handled by the companion
+[`youtube-pack`](https://github.com/0xSero/research-skills/tree/main/youtube-pack) skill.
 
 ## Install
 
